@@ -1,0 +1,52 @@
+run:
+  mode: train              # check = load everything, print diagnostics, run ONE forward/backward step, then exit
+                           # train = full fine-tuning
+  output_dir: /mnt/fscompute_shared/text_sound/runs/clap2_v1
+  seed: 63
+  device: auto             # auto | cpu | cuda | cuda:0 ...
+ 
+data:
+  manifest: /mnt/fscompute_shared/text_sound/manifest.jsonl     # produced by build_sound_captions.py
+  caption_sampling: random             # random: one caption per sound drawn each epoch | first: always captions[0]
+  group_keys: [callname]             # manifest fields defining "same type"; used to mask false negatives
+                                       # e.g. [species_scientific, sound_type]. Sounds missing a key form their own group.
+  max_audio_s: 30.0                    # CLAP2 was trained on clips of at most 30 s (uses extra.file_duration_s of the manifest)
+  too_long: skip                       # skip | error   (what to do with files longer than max_audio_s)
+ 
+clap2:
+  model_id: hf-hub:laion/clap2-xs-audioxl-s1B   # sizes: xxs, xs, small, medium, large -> clap2-<size>-audioxl-s1B
+                                                    # (medium and large confirmed; check the others on the Hub)
+  freeze_patterns: ["text"]           # parameters whose name contains one of these (case-insensitive) are frozen,
+                                      # e.g. ["text"] to train only the audio tower. `mode: check` prints the top-level
+                                      # module names and the trainable parameter count.
+  grad_checkpointing: true            # save GPU memory (slower) when the model supports it
+ 
+loss:
+  mask_same_group: true                # mask_same_group: sounds of the same group are not negatives | plain: standard InfoNCE
+  mask_identical_captions: true        # also never use as negatives two items whose caption text is identical
+  learn_logit_scale: true
+  max_logit_scale: 300.0               # cap of the logit scale used by CLAP2's pretraining
+
+train:
+  epochs: 20
+  batch_size: 6                        # = number of in-batch pairs (negatives); larger is better
+  num_workers: 4
+  lr: 1.0e-5                           # cosine decay to 0 after warmup
+  weight_decay: 0.05                   # weight matrices only
+  warmup_steps: 100
+  grad_clip: 1.0                       # 0 = off
+  bf16: true                           # bfloat16 autocast on CUDA
+  log_every: 20                        # steps
+  save_every_epochs: 1                      # path to a checkpoint written by this script
+ 
+comet:
+  enabled: true                       
+  project_name: fishsounds-clap2
+  workspace: null                      # null = your default workspace
+  experiment_name: null                # null = Comet picks a name
+  tags: [clap2, finetune]
+
+embeddings: 
+  output_dir: /mnt/fscompute_shared/text_sound/embeddings/
+  path_to_weights: /mnt/fscompute_shared/text_sound/runs/clap2_v1/final.pt
+  model_name: fine-tune-1

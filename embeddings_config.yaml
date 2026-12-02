@@ -1,0 +1,20 @@
+data:
+  manifest: /mnt/fscompute_shared/text_sound/manifest.jsonl     # produced by build_sound_captions.py
+
+embeddings: 
+  output_dir: /mnt/fscompute_shared/text_sound/embeddings/
+  path_to_runs: /mnt/fscompute_shared/text_sound/runs
+  model_list: [clap2, fine-tune-1]
+  evaluate_by: [callname, species]
+
+cluster:
+  method: hdbscan
+  min_cluster_size: 5
+  min_samples: null
+  epsilon: 0.0
+
+dimension_reduction: 
+  method: umap
+
+
+

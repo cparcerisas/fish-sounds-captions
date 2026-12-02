@@ -1,0 +1,20 @@
+[project]
+name = "fish-sounds-captions"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "Clea Parcerisas",email = "clea.parcerisas@vliz.be"}
+]
+package-mode = false
+requires-python = ">=3.12,<4"
+dependencies = [
+    "soundfile (>=0.14.0,<0.15.0)",
+    "pyyaml (>=6.0.4,<7.0.0)",
+    "open-clip-torch (>=4.2.2,<5.0.0)",
+    "comet-ml (>=3.59.0,<4.0.0)",
+    "renumics-spotlight==1.8.2",
+    "pandas>=2.3.3",
+    "odfpy>=1.4.1",
+    "openpyxl>=3.1.5",
+]
+

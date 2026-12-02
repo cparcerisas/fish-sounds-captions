@@ -1,0 +1,180 @@
+output_dir: /mnt/fscompute_shared/text_sound
+
+audio_extensions: [.wav, .mp3, .flac, .ogg, .m4a, .aif, .aiff]
+
+# Text cells equal to one of these (case-insensitive) are treated as missing.
+na_values: ["", "NA", "NaN", "None", "null", "inf", "-inf"]
+
+# How csv/tsv tables are read. `delimiter`: auto | "\t" | "," | ";"   (.json / .jsonl tables ignore it)
+tables:
+  encoding: utf-8-sig
+  delimiter: auto
+
+# ---------------------------------------------------------------------------------------------------
+# Source 1: your own snippets. Subfolder name = sound type unless the table's `callname` is filled.
+# ---------------------------------------------------------------------------------------------------
+local_northsea:
+  enabled: true
+  audio_dir: /mnt/fscompute_shared/fishsounds/snippets
+  calls_table: /mnt/fscompute_shared/fishsounds/snippets/acoustic_calls_manual_annotation_noisereductionTrue.csv
+  units_table: /mnt/fscompute_shared/fishsounds/snippets/acoustic_units_manual_annotation_noisereductionTrue.csv      
+  freq_unit: hz                              # unit of peakF / minF / maxF / minF_box / maxF_box: hz | khz
+  time_unit: s                               # unit of unit_duration / mean_iui / iui_std: s | ms
+  use_mean_columns: false                     # prefer `<col>_mean` over `<col>` when filled
+  mean_suffix: _mean
+
+
+local_reefset:
+  enabled: false
+  audio_dir: /mnt/fscompute_shared/text_sound/data/reefset
+  calls_table: /mnt/fscompute_shared/text_sound/data/reefset/
+  freq_unit: hz                              # unit of peakF / minF / maxF / minF_box / maxF_box: hz | khz
+  time_unit: s                               # unit of unit_duration / mean_iui / iui_std: s | ms
+  use_mean_columns: false                     # prefer `<col>_mean` over `<col>` when filled
+
+
+local_cefrem:
+  enabled: true
+  audio_dir: /mnt/qarchive_data_sensors/acoustic_products/soundlib/cefrem_high_quality_clips/snippets
+  excel_path: /mnt/qarchive_data_sensors/acoustic_products/soundlib/cefrem_high_quality_clips/Kelp_AllSound_Pivot_Final.ods
+  freq_unit: hz                              # unit of peakF / minF / maxF / minF_box / maxF_box: hz | khz
+  time_unit: s                               # unit of unit_duration / mean_iui / iui_std: s | ms
+  use_mean_columns: true                     # prefer `<col>_mean` over `<col>` when filled
+  mean_suffix: _Mean
+  possible_mean_types: [Sweep_SD, Pulse_GSD, Sweep_FF, Global_ISD]
+  name_conversion: {FPT: fast pulse train, SPS: slow pulse series, PS: pulse series, DS: downsweep, US: upsweep, AS: arched sound, CS: complex sound}
+  unit_conversion: {FPT: train, SPS: train, PS: train, DS: T, US: T, AS: T, CS: mixed}
+
+
+local_french_polynesia:
+  enabled: true
+  audio_dir: /mnt/fscompute_shared/text_sound/data/FrenchPolynesia
+  metadata_path: /mnt/fscompute_shared/text_sound/data/FrenchPolynesia/metadata.csv
+  freq_unit: hz                              # unit of peakF / minF / maxF / minF_box / maxF_box: hz | khz
+  time_unit: ms                               # unit of unit_duration / mean_iui / iui_std: s | ms
+  use_mean_columns: true                     # prefer `<col>_mean` over `<col>` when filled
+  name_conversion: {FPT: fast pulse train, SPS: slow pulse series, PS: pulse series, DS: downsweep, US: upsweep, AS: arched sound, CS: complex sound}
+  unit_conversion: {FPT: train, SPS: train, PS: train, DS: T, US: T, AS: T, CS: mixed}
+
+
+local_fishsoundsdb: 
+  enabled: true
+  audio_dir: /mnt/fscompute_shared/text_sound/data/fishsounds/Recordings/
+  excel_path: /mnt/fscompute_shared/text_sound/data/fishsounds/Collected Data/Version 1.1 Sound Recording Measurement Database.xlsx
+  freq_unit: hz                              # unit of peakF / minF / maxF / minF_box / maxF_box: hz | khz
+  time_unit: s                               # unit of unit_duration / mean_iui / iui_std: s | ms
+  use_mean_columns: true                     # prefer `<col>_mean` over `<col>` when filled
+  mean_column: Mean
+  measures:
+    n_units:
+      kind: count
+      names: [number of pulses, number of pulses per sound, total number of pulses, pulse number,
+              number of pulse units, number of sound units, number of knocks per call]
+    unit_duration_s:
+      kind: time
+      names: [pulse duration (ms), double pulse duration (ms)]
+    mean_iui_s:                      # onset-to-onset periods are the closest match to an inter-unit interval
+      kind: time
+      names: [pulse period (ms), pulse period (s), mean pulse period (ms), pulse interval (ms),
+              short pulse period (ms), long pulse period (ms), inter-tick interval (ms), period between units (ms),
+              period between consecutive peaks (ms), knock period (ms), knock interval (ms),
+              mean interval between knocks (ms), interval between knocks (ms), time interval between two pulses (ms),
+              time interval between two successive knocks (ms),
+              interval (ms)]
+    iui_std_s:
+      kind: time
+      names: []
+    units_rate:
+      kind: rate
+      names: [number of pulses per second, pulse repetition frequency (hz), pulse repetition rate (hz),
+              number of ticks per second, number of knocks per second]
+    units_acceleration:
+      kind: rate
+      names: []
+    peak_hz:
+      kind: freq
+      names: [peak frequency (hz), sound peak frequency (hz), dominant frequency (hz), spectral peak frequency (hz),
+              pulse peak frequency (hz), total sound dominant frequency (hz)]
+    min_hz:                          # 5% frequency is an energy limit, only approximately a minimum
+      kind: freq
+      names: [minimum frequency (hz), minimal frequency (hz), low frequency (hz), 5% frequency (hz), frequency 5% (hz)]
+    max_hz:                          # 95% frequency is an energy limit, only approximately a maximum
+      kind: freq
+      names: [maximum frequency (hz), maximal frequency (hz), high frequency (hz), high frequceny (hz), 95% frequency (hz), frequency 95% (hz)]
+    rl_db:
+      kind: db
+      names: [received level (db re 1 μpa), sound pressure level (db), root mean square sound pressure level]
+    # --- keys used only by the listed-mode captions ---
+    duration_s:                      # duration of one sound / call
+      kind: time
+      names: [duration (s), duration (ms), sound duration (ms), sound duration (s), call duration (ms),
+              total sound duration (ms), boatwhistle duration (ms), knock duration (ms), grunt duration (ms),
+              growl duration (ms), boop duration (ms), thump duration (ms), drum duration (ms)]
+    series_duration_s:               # duration of a series / bout of sounds
+      kind: time
+      names: [fish sound series duration (s), sequence duration (s), thump bout duration (s),
+              knock burst duration (s), grunt burst duration (s), thump burst duration (s)]
+    n_sounds:
+      kind: count
+      names: [number of fish sounds, number of sounds]
+    sound_rate_hz:
+      kind: rate
+      names: [fish sound rate (sounds/second)]
+    period_s:
+      kind: time
+      names: [fish sound period (seconds/sound), sound period (s), sound interval (ms), interval between sounds (ms)]
+    fundamental_hz:
+      kind: freq
+      names: [fundamental frequency (hz), fundamental frequency of hum (hz)]
+    center_hz:
+      kind: freq
+      names: [centre frequency (hz)]
+    bandwidth_hz:
+      kind: freq
+      names: [bandwidth (hz), 90% bandwidth (hz), interquartile bandwidth (hz), tick bandwidth 90% (hz), bandwidth 90% (hz)]
+    n_peaks:
+      kind: count
+      names: [number of peaks]
+
+# ---------------------------------------------------------------------------------------------------
+# Captions
+# ---------------------------------------------------------------------------------------------------
+captions:
+  n_captions: 6              # per sound (fewer if the metadata supports fewer distinct captions)
+  seed: 0                    # caption selection / ordering is deterministic given this seed
+  sig_figs: 2                # numbers are rounded to this many significant figures
+  use_notes: true            # use the free-text `comment` / notes column as a caption
+  use_file_duration: true    # for sounds with no annotations: use the audio file length (header) as duration
+  flatness_source: sfm       # which column decides tonal / noisy: sfm | sfm_spec
+  kurtosis_source: kurtosis  # which column decides impulsive:     kurtosis | kurtosis_spec
+
+  unit_type_names: {train: train, P: pulse, T: tonal, NL: non-linear, mixed: mixed, sequence: sequence, unknown: unknown, downsweep: frequency-modulated, fm: frequency-modulated}   # your SOUNDTYPES_DICT
+  unit_nouns:  {pulse: pulse, tonal: tone, non-linear: non-linear unit, mixed: mixed unit, unknown: unit, sequence: sequence, downsweep: frequency-modulated, fm: frequency-modulated}
+  form_nouns:  {train: train, pulse: single pulse, tonal: tonal sound, non-linear: non-linear sound, mixed: mixed sound, sequence: sequence, unknown: unknown, downsweep: frequency-modulated sound, downsweep: frequency-modulated sound}
+
+  to_replace: ['cod_', 'twospottedgoby_', 'painted_goby_', 'crockwing_']
+
+  # Cut-offs turning annotation values into words. Check them against the value ranges printed at run time.
+  thresholds:
+    sfm_tonal: 0.3           # sfm below this (0..1) -> "tonal"
+    sfm_noisy: 0.6           # sfm above this        -> "noisy"
+    q_narrow: 5.0            # q above this          -> "narrow-band"
+    q_broad: 1.5             # q below this          -> "broadband"
+    kurtosis_impulsive: 8.0  # kurtosis above this   -> "impulsive"
+    accel: 0.1               # |units_acceleration| above this -> "accelerating" / "slowing down"
+    pitch_ratio: 1.15        # last/first third of unit peak freqs above this -> "rising" (below 1/x -> "falling")
+    band_min_ratio: 1.3      # only mention a frequency band when maxF > this * minF
+
+  # Vocabulary: first row whose limit is above the value wins.
+  words:
+    frequency:
+      - {below_hz: 100,  word: very low-frequency}
+      - {below_hz: 500,  word: low-frequency}
+      - {below_hz: 2000, word: mid-frequency}
+      - {below_hz: 8000, word: high-frequency}
+      - {below_hz: .inf, word: very high-frequency}
+    duration:
+      - {below_s: 0.1, word: very brief}
+      - {below_s: 0.5, word: short}
+      - {below_s: 3,   word: moderate-length}
+      - {below_s: .inf, word: long}
