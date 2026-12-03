@@ -6,7 +6,8 @@ import torch
 from torch.nn.utils.rnn import pad_sequence
 from tqdm import tqdm
 
-from train_contrastive_clap import load_config, Cfg, select_rows, load_audio
+from open_clip.audio.io import load_audio
+from utils import load_config, Cfg, select_rows
 
     
 

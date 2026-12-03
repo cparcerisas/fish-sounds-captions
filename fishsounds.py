@@ -1,4 +1,3 @@
-import yaml
 import csv
 import hashlib
 import json
@@ -16,26 +15,7 @@ import pandas as pd
 from collections import Counter
 from itertools import groupby
 
-
-# --------------------------------------------------------------------------------------
-# Strict config access: every parameter must be present in the config file
-# --------------------------------------------------------------------------------------
-class Cfg:
-    def __init__(self, d, path=''):
-        self._d, self._p = d, path
-
-    def __getitem__(self, key):
-        if not isinstance(self._d, dict) or key not in self._d:
-            raise SystemExit(f'config error: missing parameter {self._p}{key}')
-        v = self._d[key]
-        return Cfg(v, f'{self._p}{key}.') if isinstance(v, dict) else v
-
-
-def load_config(path: Path) -> dict:
-    with open(path) as f:
-        config = yaml.safe_load(f)
-    
-    return config
+from utils import Cfg, load_config
 
 
 NA: set = set()  # filled from config `na_values`
@@ -49,6 +29,7 @@ class SoundRecord:
     audio_path: str
     location: Optional[str] = None
     notes: Optional[str] = None
+    description: Optional[str] = None
     reported: dict = field(default_factory=dict)   # peak_freq_hz, freq_min_hz, freq_max_hz, duration_s (Hz / s)
     calls: list = field(default_factory=dict)       
     captions: list = field(default_factory=list)
@@ -200,18 +181,6 @@ def value_range(vals, fmt, S):                  # '230 Hz'  or  '150 Hz to 400 H
 def species_label(c):
     sp, sci = c.get('species_common'), c.get('species_scientific')
     return f'{sp} ({sci})' if sp and sci else (sp or sci)
-
-
-def call_quality(c, th):
-    q = []
-    sfm = c.get('sfm')
-    if sfm is not None and 0 <= sfm <= 1:
-        q += ['tonal'] if sfm < th['sfm_tonal'] else ['noisy'] if sfm > th['sfm_noisy'] else []
-    if c.get('q') is not None:
-        q += ['narrow-band'] if c['q'] > th['q_narrow'] else ['broadband'] if c['q'] < th['q_broad'] else []
-    if c.get('kurtosis') is not None and c['kurtosis'] > th['kurtosis_impulsive']:
-        q += ['impulsive']
-    return tuple(q)
 
 
 def call_form(c, S):
@@ -382,11 +351,14 @@ def build_facts(r, S):
         if gaps:
             F['call_gap'] = f'separated by gaps of about {fmt_time(statistics.median(gaps), S)}'
 
-    # ---- quality words: only if all calls agree --------------------------------------------------
-    qs = {call_quality(c, th) for c in calls if call_quality(c, th)}
-    if len(qs) == 1 and all(call_quality(c, th) for c in calls):
-        q = list(qs.pop())
-        F['quality'] = q[0] if len(q) == 1 else ', '.join(q[:-1]) + ' and ' + q[-1]
+    # ---- recording quality per call (comment hq / lq -> c["rec_quality"] = "high-quality" / "low-quality") ----
+    rq = [c.get("rec_quality") for c in calls]
+    if all(rq):
+        if len(set(rq)) == 1:
+            F["rec_quality_word"] = rq[0]
+        else:
+            F["rec_quality_mixed"] = True
+            F["rec_quality_counts"] = join_and([f"{k} {w} {'call' if k == 1 else 'calls'}" for w, k in Counter(rq).items()])
 
     # ---- recording context (snippet level) -------------------------------------------------------
     st = {c.get('station') for c in calls if c.get('station')}
@@ -398,70 +370,11 @@ def build_facts(r, S):
         F['place'] = f'in {r.location}'
     if r.notes and S.use_notes:
         F['notes'] = r.notes.strip().rstrip('.')
+    if r.description and S.use_description: 
+        F['description'] = f'described as {r.description.lower()}'
+
     return F
 
-
-# (required facts / flags, template, style).  A template is used only if every listed key exists.
-# TEMPLATES = [
-#     # --- the basic form: homogeneous snippets inclduing type of sounds --------------------------------
-#     (['single_type'], '{type1}', 'tag'),
-#     (['calls_phrase', 'single_type', 'single_species'],
-#      'Sound with {calls_phrase}, from the sound type {type1} and the species {species1}.', 'short'),
-#     (['calls_phrase', 'single_type', 'mixed_species'],
-#      'Sound with {calls_phrase}, all of the sound type {type1}, from {nspecies} species: {species_list}.', 'short'),
-#     (['calls_phrase', 'mixed_type', 'single_species'],
-#      'Sound with {calls_phrase} of {ntypes} sound types ({types_counted}), all from the species {species1}.', 'short'),
-#     # --- heterogeneous snippets ----------------------------------------------------------------------
-#     (['calls_phrase', 'multi_group'], 'Sound with {calls_phrase}: {breakdown}.', 'short'),
-#     (['multi_group'], 'A recording containing {breakdown}.', 'short'),
-#     (['calls_phrase', 'mixed_type'], 'Sound with {calls_phrase} of {ntypes} different sound types: {types_counted}.', 'short'),
-#     (['calls_phrase', 'mixed_species'], 'Sound with {calls_phrase} from {nspecies} different species: {species_list}.', 'short'),
-#     (['sequence'], 'A sequence of {sequence}.', 'structure'),
-#     (['sequence', 'call_gap'], 'A sequence of {sequence}, {call_gap}.', 'structure'),
-#     # --- fewer facts known ---------------------------------------------------------------------------
-#     (['calls_phrase', 'single_type'], 'Sound with {calls_phrase} of the sound type {type1}.', 'short'),
-#     (['calls_phrase', 'single_species'], 'Sound with {calls_phrase} from the species {species1}.', 'short'),
-#     (['types_counted'], '{types_counted}.', 'short'),
-#     (['types_counted', 'single_species'], '{types_counted} from {species1}.', 'short'),
-#     # --- structure / acoustics -----------------------------------------------------------------------
-#     (['types_counted', 'units_per_call'], '{types_counted}, with {units_per_call}.', 'structure'),
-#     (['types_counted', 'units_per_call', 'call_gap'], '{types_counted}, with {units_per_call}, {call_gap}.', 'structure'),
-#     (['types_counted', 'call_dur'], '{types_counted}, {call_dur}.', 'structure'),
-#     (['types_counted', 'peak_phrase'], '{types_counted} with {peak_phrase}.', 'acoustic'),
-#     (['types_counted', 'quality'], '{types_counted}, {quality} in character.', 'acoustic'),
-#     (['types_counted', 'single_species', 'peak_phrase'], '{types_counted} from {species1}; {peak_phrase}.', 'acoustic'),
-#     (['types_counted', 'per_group_peak'], '{types_counted}; peak frequency of {per_group_peak}.', 'acoustic'),
-#     (['breakdown', 'per_group_peak'], '{breakdown}; peak frequency of {per_group_peak}.', 'acoustic'),
-#     (['calls_phrase', 'peak_phrase', 'band_phrase'], 'Sound with {calls_phrase}, {peak_phrase} and {band_phrase}.', 'acoustic'),
-#     # --- detailed (all facts for a homogeneous snippet) ----------------------------------------------
-#     (['calls_phrase', 'single_type', 'single_species', 'units_per_call', 'call_dur', 'peak_phrase', 'band_phrase'],
-#      'Sound with {calls_phrase}, from the sound type {type1} and the species {species1}: {units_per_call}, '
-#      '{call_dur}; {peak_phrase}, {band_phrase}.', 'detailed'),
-#     (['calls_phrase', 'mixed_type', 'single_species', 'units_per_call', 'call_gap', 'peak_phrase'],
-#      'Sound with {calls_phrase} ({types_counted}) from the species {species1}: {units_per_call}, {call_gap}; '
-#      '{peak_phrase}.', 'detailed'),
-#     (['breakdown', 'units_per_call', 'call_gap', 'peak_phrase'],
-#      'Sound with {calls_phrase}: {breakdown}; {units_per_call}, {call_gap}; {peak_phrase}.', 'detailed'),
-#     # --- context -------------------------------------------------------------------------------------
-#     (['types_counted', 'place'], '{types_counted} recorded {place}.', 'context'),
-#     (['breakdown', 'place'], '{breakdown}, recorded {place}.', 'context'),
-#     (['notes', 'types_counted'], '{types_counted}: {notes}.', 'context'),
-#     (['notes'], '{notes}.', 'context'),
-#      # --- call form (unit_type: train / pulse / tonal / non-linear / mixed) ----------------------------
-#     (['forms_phrase'], '{forms_phrase}.', 'form'),
-#     (['calls_phrase', 'forms_phrase'], 'Sound with {calls_phrase}: {forms_phrase}.', 'form'),
-#     (['forms_phrase', 'single_species'], '{forms_phrase}, from the species {species1}.', 'form'),
-#     (['calls_phrase', 'single_type', 'forms_phrase'],
-#      'Sound with {calls_phrase} of the sound type {type1}: {forms_phrase}.', 'form'),
-#     (['calls_phrase', 'single_type', 'single_species', 'forms_phrase'],
-#      'Sound with {calls_phrase}, from the sound type {type1} and the species {species1}: {forms_phrase}.', 'form'),
-#     (['calls_phrase', 'mixed_type', 'forms_phrase'],
-#      'Sound with {calls_phrase} of {ntypes} sound types ({types_counted}): {forms_phrase}.', 'form'),
-#     (['breakdown', 'forms_phrase'], '{breakdown}; {forms_phrase}.', 'form'),
-#     (['forms_phrase', 'peak_phrase'], '{forms_phrase}, with {peak_phrase}.', 'form'),
-#     (['forms_phrase', 'call_gap'], '{forms_phrase}, {call_gap}.', 'form'),
-#     (['forms_phrase', 'quality'], '{forms_phrase}, {quality} in character.', 'form'),
-# ]
 
 TEMPLATES = [
     # --- unit_type structure: "Sound with 1 train with 6 pulses", "Sound with 2 trains with 3 tones each" ---
@@ -471,17 +384,26 @@ TEMPLATES = [
     (["forms_count", "call_dur"], "Sound with {forms_count}, {call_dur}.", "form"),
     (["forms_count", "call_gap"], "Sound with {forms_count}, {call_gap}.", "form"),
     (["forms_count", "peak_phrase"], "Sound with {forms_count} and {peak_phrase}.", "form"),
-    (["forms_count", "quality"], "Sound with {forms_count}, {quality} in character.", "form"),
     (["forms_count", "place"], "Sound with {forms_count}, recorded {place}.", "form"),
     (["forms_count", "notes"], "Sound with {forms_count}: {notes}.", "form"),
+    (["forms_count", "description"], "Sound with {forms_count}, described as {description}", "form"),
     (["forms_phrase"], "{forms_phrase}.", "form"),
     (["forms_phrase", "peak_phrase"], "{forms_phrase}, with {peak_phrase}.", "form"),
     (["forms_phrase", "single_species"], "{forms_phrase}, from the species {species1}.", "form"),
+    # ---------------------------------------------
+    (["rec_quality_word", "struct_phrase"], "A {rec_quality_word} sound with {struct_phrase}.", "quality"),
+    (["rec_quality_word", "calls_phrase"], "A {rec_quality_word} sound with {calls_phrase}.", "quality"),
+    (["rec_quality_word", "single_species"], "A {rec_quality_word} recording of the species {species1}.", "quality"),
+    (["rec_quality_word", "calls_phrase", "peak_phrase"], "A {rec_quality_word} sound with {calls_phrase} and {peak_phrase}.", "quality"),
+    (["rec_quality_mixed", "rec_quality_counts"], "Sound with {rec_quality_counts}.", "quality"),
+    (["rec_quality_mixed", "calls_phrase"], "Sound with {calls_phrase} of mixed recording quality.", "quality"),
+    (["rec_quality_mixed", "struct_phrase"], "Sound with {struct_phrase}, of mixed recording quality.", "quality"),
     # --- basic: number of calls, species (always available) ------------------------------------------
     (["calls_phrase", "single_species"], "Sound with {calls_phrase} from the species {species1}.", "short"),
     (["calls_phrase", "mixed_species"], "Sound with {calls_phrase} from {nspecies} different species: {species_list}.", "short"),
     (["single_species"], "A recording of the species {species1}.", "short"),
     (["calls_phrase"], "Sound with {calls_phrase}.", "short"),
+    (["calls_description"], "Sound described as {description}.", "short"),
     # --- structure -----------------------------------------------------------------------------------
     (["calls_phrase", "units_per_call"], "Sound with {calls_phrase}, with {units_per_call}.", "structure"),
     (["calls_phrase", "units_per_call", "call_gap"], "Sound with {calls_phrase}, with {units_per_call}, {call_gap}.", "structure"),
@@ -489,12 +411,10 @@ TEMPLATES = [
     (["calls_phrase", "call_gap"], "Sound with {calls_phrase}, {call_gap}.", "structure"),
     # --- acoustics -----------------------------------------------------------------------------------
     (["calls_phrase", "peak_phrase"], "Sound with {calls_phrase} and {peak_phrase}.", "acoustic"),
-    (["calls_phrase", "quality"], "Sound with {calls_phrase}, {quality} in character.", "acoustic"),
     (["calls_phrase", "single_species", "peak_phrase"], "Sound with {calls_phrase} from {species1}; {peak_phrase}.", "acoustic"),
     (["calls_phrase", "peak_phrase", "band_phrase"], "Sound with {calls_phrase}, {peak_phrase} and {band_phrase}.", "acoustic"),
     # --- context -------------------------------------------------------------------------------------
     (["calls_phrase", "place"], "Sound with {calls_phrase} recorded {place}.", "context"),
-    (["notes"], "{notes}.", "context"),
     (["calls_phrase", "notes"], "Sound with {calls_phrase}: {notes}.", "context"),
     # --- detailed ------------------------------------------------------------------------------------
     (["forms_count", "single_species", "call_dur", "peak_phrase", "band_phrase"],
@@ -542,11 +462,12 @@ def make_captions(r: SoundRecord, S: Style, rng: random.Random) -> list[str]:
 # --------------------------------------------------------------------------------------
 # Source 1: local snippets with call-level (+ unit-level) tables
 # --------------------------------------------------------------------------------------
-def ingest_local(c: Cfg, exts: set, tables: Cfg) -> list[SoundRecord]:
+def ingest_local_northsea(c: Cfg, exts: set, tables: Cfg) -> list[SoundRecord]:
     root = Path(c['audio_dir']).expanduser().resolve()
     fm = {'hz': 1.0, 'khz': 1000.0}[c['freq_unit']]
     tm = {'s': 1.0, 'ms': 0.001}[c['time_unit']]
     use_mean, mean_suffix = c['use_mean_columns'], c['mean_suffix']
+    quality = {str(k).lower(): v for k, v in c["quality_values"]._d.items()}
 
     def pick(row, key):  # call tables hold `x` and `x_mean`; prefer the mean when configured and filled
         if use_mean:
@@ -565,6 +486,7 @@ def ingest_local(c: Cfg, exts: set, tables: Cfg) -> list[SoundRecord]:
     for snippet_path, calls_snippet in calls.groupby('soundfile'):
         calls = []
         for _, row in calls_snippet.iterrows():
+            rec_quality = quality.get((_txt(row.get("comment")) or "").lower())
             call = _clean({
                 'n_units': _num(row.get('n_units')) or None,
                 'unit_duration_s': _scale(pick(row, 'unit_duration'), tm),
@@ -589,7 +511,8 @@ def ingest_local(c: Cfg, exts: set, tables: Cfg) -> list[SoundRecord]:
                 'species': _txt(row.get('species')), 
                 'callname': _txt(row.get('callname')), 
                 'location': _txt(row.get('location')), 
-                'notes': _txt(row.get('comment')),})
+                'rec_quality': rec_quality,
+                'notes': None if rec_quality else _txt(row.get("comment"))})
             calls.append(call)
             rel = root.joinpath(row.folder_name, snippet_path)
 
@@ -604,6 +527,42 @@ def ingest_local(c: Cfg, exts: set, tables: Cfg) -> list[SoundRecord]:
 
     return out
 
+
+def ingest_local_croatia_krk(c: Cfg, exts: set, tables: Cfg) -> list[SoundRecord]:
+    root = Path(c['audio_dir']).expanduser().resolve()
+    fm = {'hz': 1.0, 'khz': 1000.0}[c['freq_unit']]
+    tm = {'s': 1.0, 'ms': 0.001}[c['time_unit']]
+
+    calls = pd.read_excel(c['metadata_path'])
+    calls_dict = pd.read_csv(c['class_dictionary_path'])
+    calls_dict_ingested = calls_dict.loc[calls_dict.metaclass.isin(['Unknown', 'Biophony'])]
+    selected_calls = calls.loc[calls.type.isin(calls_dict_ingested.type.unique())]
+    selected_calls = selected_calls.merge(calls_dict_ingested[['type', 'notes']])
+
+    out = []
+    for _, row in selected_calls.iterrows():
+        call = _clean({
+            'unit_duration_s': _scale(row.duration, tm),
+            'peak_hz': _scale(row.peak_frequency, fm), 
+            'min_hz': _scale(row['low_freq_hz'], fm),
+            'max_hz': _scale(row['high_freq_hz'], fm),
+            'bandwidth_hz': _scale(row['bw_50_hz'], fm),
+            'rl_db': row.energy_db_fs, 
+            'callname': _txt(row.get('type')), 
+            'call_description': _txt(row.get('notes'))
+            })
+        rel = root.joinpath(row.type, row.audio_file)
+
+        rec = SoundRecord(
+            id='local_' + hashlib.sha1(str(rel).encode()).hexdigest()[:12], source='local_croatia_krk', audio_path=str(rel), calls=[call])
+        lo, hi = call.get('min_hz') or call.get('box_min_hz'), call.get('max_hz') or call.get('box_max_hz')
+        rec.reported = {k: v for k, v in {'peak_freq_hz': call.get('peak_hz'), 'freq_min_hz': lo,
+                                        'freq_max_hz': hi}.items() if v}
+        out.append(rec)
+
+    print(f'local croatia krk: {len(out)} sounds from {c['metadata_path'] or 'folder scan'}')
+
+    return out
 
 def ingest_local_cefrem(c: Cfg, exts: set, tables: Cfg) -> list[SoundRecord]:
     root = Path(c['audio_dir']).expanduser().resolve()
@@ -746,6 +705,9 @@ def ingest_frenchpolynesia(c: Cfg, exts: set, tables: Cfg) -> list[SoundRecord]:
             callname_clean = callname_descriptive.split('_')[0]
             callname_info = call_types_info.loc[call_types_info.Sound_type == callname_clean]
             if len(callname_info) == 1:
+                callname_info = callname_info.iloc[0]
+                callname_full = c['name_conversion'][callname_info['Sound_group']]
+                sound_type = c['unit_conversion'][callname_info['Sound_group']]
                 for snippet_path in callname_folder.glob('*.wav'): 
                     call = _clean({
                         'n_units': _num(callname_info['Number_of_pulses_mean']) or None,
@@ -754,8 +716,8 @@ def ingest_frenchpolynesia(c: Cfg, exts: set, tables: Cfg) -> list[SoundRecord]:
                         'iui_std_s': _scale(_num(callname_info['Number_of_pulses_SD']), tm),
                         'units_rate': _num(callname_info['Period_mean_ms']), 
                         'peak_hz': _scale(callname_info['Peak_frequency_mean_Hz'], fm), 
-                        'unit_type': _txt(callname_info['Sound_group']), 
-                        'callname': _txt(callname_clean)})
+                        'unit_type': _txt(sound_type), 
+                        'callname': _txt(callname_full)})
                     calls = [call]
                     rel = root.joinpath(snippet_path)
 
@@ -767,7 +729,7 @@ def ingest_frenchpolynesia(c: Cfg, exts: set, tables: Cfg) -> list[SoundRecord]:
                                                     'freq_max_hz': hi}.items() if v}
                     out.append(rec)
 
-    print(f'local french polynesia: {len(out)} sounds from {c['calls_table'] or 'folder scan'}')
+    print(f'local french polynesia: {len(out)} sounds from {c['metadata_path'] or 'folder scan'}')
 
     return out
 
@@ -796,7 +758,7 @@ def run(config_path: Path):
 
     records: list[SoundRecord] = []
     if cfg['local_northsea']['enabled']:
-        records += ingest_local(cfg['local_northsea'], exts, tables)
+        records += ingest_local_northsea(cfg['local_northsea'], exts, tables)
 
     if cfg['local_fishsoundsdb']['enabled']:
         records += ingest_local_fishsoundsdb(cfg['local_fishsoundsdb'], exts, tables)
@@ -806,6 +768,9 @@ def run(config_path: Path):
 
     if cfg['local_french_polynesia']['enabled']:
         records += ingest_frenchpolynesia(cfg['local_french_polynesia'], exts, tables)
+
+    if cfg['local_croatia_krk']['enabled']:
+        records += ingest_local_croatia_krk(cfg['local_croatia_krk'], exts, tables)
 
     if cfg['local_reefset']['enabled']:
         records += ingest_reefset(cfg['local_reefset'], exts, tables)
@@ -834,7 +799,7 @@ def run(config_path: Path):
 
 
 def main():
-    run(Path('./config.yaml'))
+    run(Path('./data_config.yaml'))
 
 
 if __name__ == '__main__':

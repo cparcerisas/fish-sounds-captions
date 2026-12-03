@@ -31,8 +31,8 @@ def select_rows(manifest, d):
     return kept, dict(skipped)
 
 
-def load_embeddings(data, audio_embeddings_storage):
-    rows, _ = select_rows(data["manifest"], data)
+def load_embeddings(data, audio_embeddings_storage, sources):
+    rows, _ = select_rows(data["manifest"], data, sources)
 
     # Audio
     embeddings_list = []
@@ -50,6 +50,7 @@ def load_embeddings(data, audio_embeddings_storage):
         snippet_row['location'] = row['location'] if 'location' in row.keys() else None
         snippet_row['species'] = callsdf.iloc[0]['species'] if 'species' in callsdf.columns else None 
         snippet_row['audio_path'] = row['audio_path'] 
+        snippet_row['source'] = row['source'] 
 
         if len(callsdf.callname.unique())>1: 
             print('warning, different calls in snippet')
@@ -71,7 +72,7 @@ def main():
         print('warning: more than one model selected. For exploring embeddings only one model at a time can be plotted. the first one will be selected') 
     audio_embeddings_storage = Path(emb['output_dir']).joinpath(emb['model_list'][0], 'audio')
 
-    df = load_embeddings(data, audio_embeddings_storage)
+    df = load_embeddings(data, audio_embeddings_storage, sources=data['sources'])
 
     dtype = {"audio_path": spotlight.Audio, 'audio_embedding': spotlight.Embedding}
 

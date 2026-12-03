@@ -3,10 +3,9 @@ import math
 import random
 import shutil
 import time
-from collections import Counter
 from pathlib import Path
 import numpy as np
-import yaml
+
 try:
     import comet_ml     
 except ModuleNotFoundError: 
@@ -19,22 +18,8 @@ from torch.utils.data import DataLoader, Dataset
 import open_clip
 from open_clip.audio.io import load_audio
 
+from utils import Cfg, load_config, select_rows
 
-
-class Cfg:
-    def __init__(self, d, path=""):
-        self.d, self.path = d, path
-
-    def __getitem__(self, key):
-        if key not in self.d:
-            raise SystemExit(f"config error: missing parameter '{self.path}{key}'")
-        v = self.d[key]
-        return Cfg(v, f"{self.path}{key}.") if isinstance(v, dict) else v
-
-
-def load_config(path):
-    text = Path(path).read_text(encoding="utf-8")
-    return yaml.safe_load(text)
 
 
 def flatten(d, prefix=""):
@@ -42,28 +27,6 @@ def flatten(d, prefix=""):
     for k, v in d.items():
         out.update(flatten(v, f"{prefix}{k}.") if isinstance(v, dict) else {f"{prefix}{k}": v})
     return out
-
-
-# --------------------------------------------------------------------------------------
-# Data helpers (no torch needed)
-# --------------------------------------------------------------------------------------
-def select_rows(manifest, d):
-    """Keep sounds with captions, an existing audio file, and a duration within max_audio_s."""
-    kept, skipped = [], Counter()
-    for line in open(Path(manifest).expanduser(), encoding="utf-8"):
-        if not line.strip():
-            continue
-        r = json.loads(line)
-        dur = (r.get("extra") or {}).get("file_duration_s")
-        if len(r.get("captions") or []) < 1:
-            skipped["no captions"] += 1
-        elif not Path(r["audio_path"]).is_file():
-            skipped["audio file missing"] += 1
-        elif dur is not None and dur > d["max_audio_s"]:
-            skipped["longer than max_audio_s"] += 1
-        else:
-            kept.append(r)
-    return kept, dict(skipped)
 
 
 def group_ids(rows, keys):
@@ -158,7 +121,7 @@ def main():
     shutil.copyfile(cfg_path, out / f"config_used{cfg_path.suffix}")
 
     # ---------------------------------------------------------------------------------- data
-    rows, skipped = select_rows(data["manifest"], data)
+    rows, skipped = select_rows(data["manifest"], data, sources=data['source_train'])
     groups = group_ids(rows, list(data["group_keys"]))
     n_groups = len({g for g in groups if g >= 0})
     print(f"{len(rows)} sounds used, skipped: {skipped or 'none'}; {n_groups} groups by {list(data['group_keys'])}")

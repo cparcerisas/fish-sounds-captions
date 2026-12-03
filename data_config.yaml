@@ -22,6 +22,16 @@ local_northsea:
   time_unit: s                               # unit of unit_duration / mean_iui / iui_std: s | ms
   use_mean_columns: false                     # prefer `<col>_mean` over `<col>` when filled
   mean_suffix: _mean
+  quality_values: {hq: high-quality, lq: low-quality, "?": uncertain}
+
+
+local_croatia_krk:
+  enabled: true
+  audio_dir: /mnt/fscompute_shared/text_sound/data/croatia_krk
+  metadata_path: /mnt/fscompute_shared/text_sound/data/croatia_krk/top5_snippets_per_type.xlsx
+  class_dictionary_path: /mnt/fscompute_shared/text_sound/data/croatia_krk/top5_snippets_per_type_list.csv
+  freq_unit: hz                              # unit of peakF / minF / maxF / minF_box / maxF_box: hz | khz
+  time_unit: s                               # unit of unit_duration / mean_iui / iui_std: s | ms
 
 
 local_reefset:
@@ -53,8 +63,8 @@ local_french_polynesia:
   freq_unit: hz                              # unit of peakF / minF / maxF / minF_box / maxF_box: hz | khz
   time_unit: ms                               # unit of unit_duration / mean_iui / iui_std: s | ms
   use_mean_columns: true                     # prefer `<col>_mean` over `<col>` when filled
-  name_conversion: {FPT: fast pulse train, SPS: slow pulse series, PS: pulse series, DS: downsweep, US: upsweep, AS: arched sound, CS: complex sound}
-  unit_conversion: {FPT: train, SPS: train, PS: train, DS: T, US: T, AS: T, CS: mixed}
+  name_conversion: {FPT: fast pulse train, SPS: slow pulse series, PS: pulse series, DS: downsweep, US: upsweep, AS: arched sound, Complex: complex sound}
+  unit_conversion: {FPT: train, SPS: train, PS: train, DS: T, US: T, AS: T, Complex: mixed}
 
 
 local_fishsoundsdb: 
@@ -144,6 +154,8 @@ captions:
   seed: 0                    # caption selection / ordering is deterministic given this seed
   sig_figs: 2                # numbers are rounded to this many significant figures
   use_notes: true            # use the free-text `comment` / notes column as a caption
+  use_description: true      
+  use_quality_comment: true
   use_file_duration: true    # for sounds with no annotations: use the audio file length (header) as duration
   flatness_source: sfm       # which column decides tonal / noisy: sfm | sfm_spec
   kurtosis_source: kurtosis  # which column decides impulsive:     kurtosis | kurtosis_spec
@@ -152,7 +164,7 @@ captions:
   unit_nouns:  {pulse: pulse, tonal: tone, non-linear: non-linear unit, mixed: mixed unit, unknown: unit, sequence: sequence, downsweep: frequency-modulated, fm: frequency-modulated}
   form_nouns:  {train: train, pulse: single pulse, tonal: tonal sound, non-linear: non-linear sound, mixed: mixed sound, sequence: sequence, unknown: unknown, downsweep: frequency-modulated sound, downsweep: frequency-modulated sound}
 
-  to_replace: ['cod_', 'twospottedgoby_', 'painted_goby_', 'crockwing_']
+  to_replace: [cod_, twospottedgoby_, painted_goby_, crockwing_]
 
   # Cut-offs turning annotation values into words. Check them against the value ranges printed at run time.
   thresholds:

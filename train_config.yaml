@@ -7,6 +7,8 @@ run:
  
 data:
   manifest: /mnt/fscompute_shared/text_sound/manifest.jsonl     # produced by build_sound_captions.py
+  source_evaluation: [local_french_polynesia]
+  source_train: [local_northsea, local_cefrem, local_fishsoundsdb]
   caption_sampling: random             # random: one caption per sound drawn each epoch | first: always captions[0]
   group_keys: [callname]             # manifest fields defining "same type"; used to mask false negatives
                                        # e.g. [species_scientific, sound_type]. Sounds missing a key form their own group.

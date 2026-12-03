@@ -10,7 +10,7 @@ import sklearn
 import umap
 
 
-from train_contrastive_clap import load_config, Cfg
+from utils import load_config, Cfg
 from explore_embeddings import load_embeddings
 
 
@@ -43,7 +43,7 @@ def main():
     results = []
     for model_name in emb['model_list']:
         audio_embeddings_storage = Path(emb['output_dir']).joinpath(model_name, 'audio')
-        df = load_embeddings(data, audio_embeddings_storage)
+        df = load_embeddings(data, audio_embeddings_storage, sources=data['source_evaluation'])
         df['cluster'] = cluster_embeddings(np.array(df['audio_embedding'].to_list()), clu)
         for evaluate_by in emb['evaluate_by']:
             metrics = obtain_metrics(df[evaluate_by], df.cluster)
